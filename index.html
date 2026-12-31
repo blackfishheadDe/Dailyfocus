@@ -60,6 +60,8 @@ body.touring main{padding-bottom:240px}
 @keyframes hint{to{filter:brightness(1.5)}}
 #coach{background:#fff;color:#2F2433;--ink:#2F2433;--muted:#6B6070;--btn:#EEEAF0;--on:#DDD6E2;--edge:#B9AEC0;--lip:#D5CCDA;--stitch:#D5CCDA}
 #coach button.finish{background:#B5F0BC;--edge:#62B46E;--lip:#8AD694}
+#coach.blink{animation:blink .6s ease-in-out infinite alternate}
+@keyframes blink{to{background:#FFE066}}
 #goals{width:100%;border-collapse:collapse;table-layout:fixed}
 #goals th,#goals td{padding:8px 4px;font-weight:400;vertical-align:middle}
 #goals thead th{color:var(--muted);font-size:17px}
@@ -99,7 +101,7 @@ function parse(text){
   d.tasks=(d.tasks||[]).map(t=>({id:+t.id,name:String(t.name),done:t.done||{}}));
   d.goals=(d.goals||[]).map(g=>({id:+g.id,name:String(g.name),seconds:g.seconds||{}}));
   d.next_id=+d.next_id||0; d.first_use=d.first_use||day();
-  if(!PAL[d.palette])d.palette='Camplight';
+  if(!PAL[d.palette])d.palette='Starry';
   return d;
 }
 function load(){
@@ -284,7 +286,7 @@ const STEPS=[
   ['Finish a task','Tap the picture next to your task.','tick',['[data-tick]',tabBtn(1)]],
   ['Start the timer','Press Start on your goal.','start',['[data-timer]',tabBtn(1)]],
   ['Stop the timer','Watch it count, then press Stop.','stop',['[data-timer].stop','[data-timer]',tabBtn(1)]],
-  ['See your progress','Open Overview to find your streak, goal time and completed tasks.','tab2',[tabBtn(2)]],
+  ['See your progress','Open Overview and scroll all the way to the bottom.','seen',['[data-tab="2"]:not(.on)']],
   ['Make it yours','Press the gear for themes, dark mode and backups.','gear',['#gear']],
   ['All set!','What you added is real. You can rename or remove it in Edit.',null,[]]
 ];
@@ -294,8 +296,9 @@ function coach(action){
   if(action&&STEPS[step][2]===action)step++;
   const [title,text,needs,targets]=STEPS[step],last=step===STEPS.length-1;
   $('coach').hidden=false;document.body.classList.add('touring');
+  $('coach').classList.toggle('blink',step===0);
   $('coach').innerHTML=`<div class="big">${title}</div><p>${text}</p><small>${step+1} of ${STEPS.length}</small>
-    <div>${needs?'<button data-skip>Skip step</button>':`<button class="${last?'finish':'on'}" data-next>${last?'Finish':'Let’s go'}</button>`} ${last?'':'<button data-end>End tour</button>'}</div>`;
+    <div>${needs?'<button data-skip>Skip step</button>':`<button class="${last?'finish':'on'}" data-next>${last?'Finish':'Let’s go'}</button>`} ${last||step===0?'':'<button data-end>End tour</button>'}</div>`;
   document.querySelectorAll('.hint').forEach(e=>e.classList.remove('hint'));
   const found=targets.map(t=>document.querySelector(t)).find(Boolean);
   if(found)found.classList.add('hint');
@@ -305,6 +308,11 @@ function endTour(){
   document.querySelectorAll('.hint').forEach(e=>e.classList.remove('hint'));
   try{localStorage.setItem(SEEN,'1')}catch{}
 }
+// the Overview step is done once the bottom of the page is in view
+function seen(){
+  if(tab===2&&innerHeight+scrollY>=document.documentElement.scrollHeight-4)coach('seen');
+}
+addEventListener('scroll',seen,{passive:true});
 
 // ---- events ----
 document.addEventListener('click',e=>{
@@ -313,8 +321,8 @@ document.addEventListener('click',e=>{
   if(has('next')||has('skip')){if(++step<STEPS.length)coach();else endTour()}
   else if(has('end'))endTour();
   else if(b.id==='gear'){settings();$('settings').showModal();coach('gear')}
-  else if(has('tab')){if(+s.tab!==tab){tab=+s.tab;turn();render()}
-    coach('tab'+tab)}
+  else if(has('tab')){if(+s.tab!==tab){tab=+s.tab;turn();render();if(step>=0&&tab===2)scrollTo(0,0)}
+    coach('tab'+tab);requestAnimationFrame(seen)}
   else if(has('tick')){
     if(shown!==day())return tick();
     const t=D.tasks.find(t=>t.id===+s.tick);
